@@ -1,23 +1,19 @@
 # communicator48-modern
 
-Launch Netscape Communicator 4.8 on a modern Linux system in a self-contained environment.
-
-This repo does not include the Communicator binary. You must supply:
-
-- `communicator-v48-us.x86-unknown-linux2.2.tar.gz`
-
-Put that tarball in the repo root, then run:
+Run Netscape Communicator 4.8 on modern Linux.
 
 ```bash
 ./setup.sh
 ./run-communicator.sh
 ```
 
-If you want to use a different archive path, set `COMMUNICATOR_ARCHIVE` when running `setup.sh`.
+Setup downloads Communicator 4.8 and its dependencies. [Netscape FTP mirror](https://ftp.zx.net.nz/pub/mirror/ftp.netscape.com/pub/communicator/english/4.8/unix/supported/linux22/complete_install/communicator-v48-us.x86-unknown-linux2.2.tar.gz)
+
+If you already have the archive, put `communicator-v48-us.x86-unknown-linux2.2.tar.gz` in the repo directory or run `COMMUNICATOR_ARCHIVE=/path/to/archive.tar.gz ./setup.sh`.
 
 ## What it does
 
-- checks the supplied Communicator archive and cached or downloaded Debian runtime packages against pinned SHA-256 hashes
+- verifies the downloaded archives before extraction
 - stages the browser and its 32-bit runtime under `compat/runtime/`, keeping the previous runtime available if setup fails
 - skips the Communicator startup screen sample that modern X servers can reject
 - launches Communicator inside `bwrap` with a local state directory under `state/`

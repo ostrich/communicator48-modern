@@ -2,7 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-COMMUNICATOR_ARCHIVE="${COMMUNICATOR_ARCHIVE:-$ROOT_DIR/communicator-v48-us.x86-unknown-linux2.2.tar.gz}"
+COMMUNICATOR_ARCHIVE_NAME="communicator-v48-us.x86-unknown-linux2.2.tar.gz"
+COMMUNICATOR_ARCHIVE_URL="https://ftp.zx.net.nz/pub/mirror/ftp.netscape.com/pub/communicator/english/4.8/unix/supported/linux22/complete_install/$COMMUNICATOR_ARCHIVE_NAME"
 COMMUNICATOR_ARCHIVE_SHA256="4aadd9ddffaf68df1142d32aa1aba418399e5b9fa52cbafe2dc212813e9aca82"
 COMPAT_DIR="$ROOT_DIR/compat"
 DEB_ARCHIVE_DIR="$COMPAT_DIR/archives/debs"
@@ -92,13 +93,6 @@ need_cmd find
 need_cmd flock
 need_cmd gzip
 need_cmd sha256sum
-if [[ ! -f "$COMMUNICATOR_ARCHIVE" ]]; then
-  printf 'missing Communicator archive: %s\n' "$COMMUNICATOR_ARCHIVE" >&2
-  exit 1
-fi
-
-verify_sha256 "$COMMUNICATOR_ARCHIVE" "$COMMUNICATOR_ARCHIVE_SHA256"
-
 mkdir -p "$DEB_ARCHIVE_DIR" "$RUNTIMES_DIR"
 exec 9>"$COMPAT_DIR/.runtime.lock"
 flock -n 9 || { printf 'Close Communicator and wait for any other setup to finish.\n' >&2; exit 1; }
@@ -121,6 +115,17 @@ FONT_DIR="$stage/fonts"
 APP_DIR="$stage/app"
 mkdir -p "$BUILD_DIR/payload" "$LIB_DIR" "$GLIBC_DIR" "$X11_DIR" "$FONT_DIR" "$APP_DIR"
 
+browser_archive="${COMMUNICATOR_ARCHIVE:-$ROOT_DIR/$COMMUNICATOR_ARCHIVE_NAME}"
+if [[ -f "$browser_archive" ]]; then
+  verify_sha256 "$browser_archive" "$COMMUNICATOR_ARCHIVE_SHA256"
+elif [[ -n "${COMMUNICATOR_ARCHIVE:-}" ]]; then
+  printf 'missing Communicator archive: %s\n' "$browser_archive" >&2
+  exit 1
+else
+  browser_archive="$COMPAT_DIR/archives/$COMMUNICATOR_ARCHIVE_NAME"
+  fetch_verified "$COMMUNICATOR_ARCHIVE_URL" "$browser_archive" "$COMMUNICATOR_ARCHIVE_SHA256"
+fi
+
 for package in "${PACKAGES[@]}"; do
   read -r component relpath checksum <<< "$package"
   archive="$DEB_ARCHIVE_DIR/${relpath##*/}"
@@ -128,7 +133,7 @@ for package in "${PACKAGES[@]}"; do
   extract_deb_data "$archive" "$BUILD_DIR/$component"
 done
 
-tar -xzf "$COMMUNICATOR_ARCHIVE" -C "$BUILD_DIR/payload"
+tar -xzf "$browser_archive" -C "$BUILD_DIR/payload"
 gzip -dc "$BUILD_DIR/payload"/communicator-v48.x86-unknown-linux2.2/netscape-v48.nif | tar -xf - -C "$APP_DIR"
 
 for name in \
