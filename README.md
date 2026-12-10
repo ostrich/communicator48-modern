@@ -17,10 +17,9 @@ If you want to use a different archive path, set `COMMUNICATOR_ARCHIVE` when run
 
 ## What it does
 
-- extracts the supplied Communicator archive into `app/`
-- downloads old Debian X11, glibc, libstdc++, and bitmap font packages into `compat/`
-- stages a local 32-bit runtime under `compat/glibc`, `compat/lib`, and `compat/x11`
-- patches a pair of startup probes in the Communicator binary that modern X servers can reject
+- checks the supplied Communicator archive and cached or downloaded Debian runtime packages against pinned SHA-256 hashes
+- stages the browser and its 32-bit runtime under `compat/runtime/`, keeping the previous runtime available if setup fails
+- skips the Communicator startup screen sample that modern X servers can reject
 - launches Communicator inside `bwrap` with a local state directory under `state/`
 - temporarily adds bundled `misc`, `75dpi`, and `100dpi` bitmap font paths before startup and removes them again on exit
 
@@ -28,7 +27,7 @@ If you want to use a different archive path, set `COMMUNICATOR_ARCHIVE` when run
 
 - Linux with 32-bit x86 execution enabled
 - a working X11 display or Xwayland session
-- `bash`, `curl`, `ar`, `find`, `tar`, `gzip`
+- `bash`, `curl`, `ar`, `find`, `tar`, `gzip`, `sha256sum`, `flock`, and `setsid`
 - `bwrap` (`bubblewrap`) to launch the isolated runtime
 - optional: `xset` to register the bundled bitmap fonts with the X server
   - Common package names: `xorg-xset` on Arch, `x11-xserver-utils` on Debian/Ubuntu, `xset` on Fedora.
@@ -37,7 +36,8 @@ If you want to use a different archive path, set `COMMUNICATOR_ARCHIVE` when run
 
 - This is a compatibility hack, not a period-correct environment.
 - Modern HTTPS is still mostly out of scope. Plain HTTP and very simple sites are the realistic target.
-- The launcher writes local `hosts` and `nsswitch.conf` files under `compat/etc/` for the bubblewrap environment.
+- The launcher writes a compatibility `nsswitch.conf` under `compat/etc/` and uses the host’s `/etc/hosts`.
+- Each checkout allows one browser launcher or setup process at a time. Open additional windows from within Communicator.
 - `MOZILLA_NO_ASYNC_DNS=True` is enabled by default. Override it if you specifically want to test Communicator's built-in async DNS behavior.
 
 ## Compatibility proxies
