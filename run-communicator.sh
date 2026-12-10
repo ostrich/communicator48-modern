@@ -64,17 +64,14 @@ flock -n 9 || { printf 'Communicator or setup is already running in this checkou
 
 runtime="$COMPAT_DIR/runtime"
 APP_DIR="$runtime/app"
-if [[ ! -L "$runtime" ]]; then
-  # Support checkouts staged by earlier versions of setup.sh.
-  runtime="$COMPAT_DIR"
-  APP_DIR="$ROOT_DIR/app"
-fi
 GLIBC_DIR="$runtime/glibc"
 X11_DIR="$runtime/x11"
 FONT_ROOT="$runtime/fonts"
 NETSCAPE_BIN="$APP_DIR/netscape"
 LOADER="$GLIBC_DIR/ld-linux.so.2"
 LIBRARY_PATH="$runtime/lib:$GLIBC_DIR"
+# A relative path keeps the old loader's preload list free of checkout spaces.
+SHIM="./compat/runtime/shim/libcommunicator_ximage.so"
 
 if [[ ! -x "$NETSCAPE_BIN" ]]; then
   printf 'missing %s\n' "$NETSCAPE_BIN" >&2
@@ -91,6 +88,10 @@ fi
 if [[ ! -f "$X11_DIR/XKeysymDB" ]]; then
   printf 'missing X11 support data in %s\n' "$X11_DIR" >&2
   printf 'run ./setup.sh first.\n' >&2
+  exit 1
+fi
+if [[ ! -r "$ROOT_DIR/$SHIM" ]]; then
+  printf 'missing startup shim. Run ./setup.sh first.\n' >&2
   exit 1
 fi
 
@@ -150,6 +151,7 @@ setsid bwrap \
   --setenv XNLSPATH "/usr/share/X11/locale" \
   --setenv MOZILLA_NO_ASYNC_DNS "${MOZILLA_NO_ASYNC_DNS:-True}" \
   --setenv LD_LIBRARY_PATH "$LIBRARY_PATH" \
+  --setenv LD_PRELOAD "$SHIM" \
   "$LOADER" \
   --library-path "$LIBRARY_PATH" \
   "$NETSCAPE_BIN" \

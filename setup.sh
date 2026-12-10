@@ -5,6 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COMMUNICATOR_ARCHIVE_NAME="communicator-v48-us.x86-unknown-linux2.2.tar.gz"
 COMMUNICATOR_ARCHIVE_URL="https://ftp.zx.net.nz/pub/mirror/ftp.netscape.com/pub/communicator/english/4.8/unix/supported/linux22/complete_install/$COMMUNICATOR_ARCHIVE_NAME"
 COMMUNICATOR_ARCHIVE_SHA256="4aadd9ddffaf68df1142d32aa1aba418399e5b9fa52cbafe2dc212813e9aca82"
+COMMUNICATOR_BIN_SHA256="ba65c9cba38f32ad35d57f89a1b0526ceb008184c309fa74dd09e9a876d73b76"
 COMPAT_DIR="$ROOT_DIR/compat"
 DEB_ARCHIVE_DIR="$COMPAT_DIR/archives/debs"
 RUNTIMES_DIR="$COMPAT_DIR/runtimes"
@@ -91,7 +92,9 @@ need_cmd ar
 need_cmd tar
 need_cmd find
 need_cmd flock
+need_cmd gcc
 need_cmd gzip
+need_cmd ld
 need_cmd sha256sum
 mkdir -p "$DEB_ARCHIVE_DIR" "$RUNTIMES_DIR"
 exec 9>"$COMPAT_DIR/.runtime.lock"
@@ -113,7 +116,8 @@ GLIBC_DIR="$stage/glibc"
 X11_DIR="$stage/x11"
 FONT_DIR="$stage/fonts"
 APP_DIR="$stage/app"
-mkdir -p "$BUILD_DIR/payload" "$LIB_DIR" "$GLIBC_DIR" "$X11_DIR" "$FONT_DIR" "$APP_DIR"
+SHIM_DIR="$stage/shim"
+mkdir -p "$BUILD_DIR/payload" "$LIB_DIR" "$GLIBC_DIR" "$X11_DIR" "$FONT_DIR" "$APP_DIR" "$SHIM_DIR"
 
 browser_archive="${COMMUNICATOR_ARCHIVE:-$ROOT_DIR/$COMMUNICATOR_ARCHIVE_NAME}"
 if [[ -f "$browser_archive" ]]; then
@@ -174,16 +178,14 @@ if [[ ! -x "$APP_DIR/netscape" || ! -x "$GLIBC_DIR/ld-linux.so.2" || ! -r "$X11_
   exit 1
 fi
 
-# Xwayland can reject the startup root-window sample. Return NULL at this
-# call site only, leaving the shared XGetImage and XGetSubImage entries intact.
-offset=$((0x27a311))
-original="$(od -An -v -tx1 -N5 -j "$offset" "$APP_DIR/netscape" | tr -d '[:space:]')"
-if [[ "$original" != e85edefbff ]]; then
-  printf 'unexpected instruction at the startup XGetImage call\n' >&2
-  exit 1
-fi
-chmod u+w "$APP_DIR/netscape"
-printf '\x31\xc0\x90\x90\x90' | dd of="$APP_DIR/netscape" bs=1 seek="$offset" conv=notrunc status=none
+# The shim checks a call address in the original executable and must use the
+# bundled loader's ABI, including the old libdl symbol versions.
+verify_sha256 "$APP_DIR/netscape" "$COMMUNICATOR_BIN_SHA256"
+gcc -m32 -Os -fPIC -ffreestanding -fno-stack-protector -Wall -Wextra \
+  -mpreferred-stack-boundary=2 -mincoming-stack-boundary=2 \
+  -c "$ROOT_DIR/shim/ximage.c" -o "$BUILD_DIR/ximage.o"
+ld -m elf_i386 -shared --no-undefined -o "$SHIM_DIR/libcommunicator_ximage.so" \
+  "$BUILD_DIR/ximage.o" "$GLIBC_DIR/libdl.so.2" "$GLIBC_DIR/libc.so.6" "$GLIBC_DIR/ld-linux.so.2"
 
 rm -rf -- "$BUILD_DIR"
 ln -s "$runtime_target" "$stage/runtime-link"
